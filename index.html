@@ -463,39 +463,52 @@ document.fonts?.ready.then(fitBrandTitle);
 fitBrandTitle();
 window.addEventListener('resize',fitBrandTitle,{passive:true});
 
-/* A single mouse-wheel/trackpad gesture advances one guide. The rest of the
-   document, mobile devices, dialogs, and any overflowing guide scroll naturally. */
+/* Bidirectional catalogue navigation: one discrete gesture, one guide. */
 (function(){
-  const desktop = window.matchMedia('(min-width: 900px) and (min-height: 600px) and (pointer: fine)');
-  const guides = Array.from(document.querySelectorAll('.product-section'));
-  let lastWheel = 0, lockedUntil = 0, gestureActive = false;
-  const header = document.querySelector('.topbar');
-  function goTo(guide, now){
-    const nav = header ? header.getBoundingClientRect().height : 0;
-    lockedUntil = now + 580;
-    gestureActive = true;
-    window.scrollTo({top:window.scrollY+guide.getBoundingClientRect().top-nav,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  const desktop=window.matchMedia('(min-width: 900px) and (min-height: 600px) and (pointer: fine)');
+  const guides=Array.from(document.querySelectorAll('.product-section'));
+  const header=document.querySelector('.topbar');
+  let lastWheel=-Infinity, lastDirection=0, consumed=false, targetIndex=-1, movingUntil=0;
+  function goTo(index,now,nav){
+    targetIndex=index;
+    movingUntil=now+650;
+    consumed=true;
+    window.scrollTo({top:window.scrollY+guides[index].getBoundingClientRect().top-nav,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   }
   window.addEventListener('wheel',function(e){
-    if(!desktop.matches || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY) || document.querySelector('dialog[open]') || document.body.classList.contains('locked') || e.target.closest?.('input,textarea,select,[contenteditable],.hero-books'))return;
-    if(!e.deltaY || !e.cancelable)return;
-    const now=performance.now(), elapsed=now-lastWheel;
+    if(!desktop.matches || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY) || document.querySelector('dialog[open]') || document.body.classList.contains('locked') || e.target.closest?.('input,textarea,select,[contenteditable],.hero-books') || !e.deltaY || !e.cancelable)return;
+    const now=performance.now(), direction=Math.sign(e.deltaY);
+    const delta=Math.abs(e.deltaY)*(e.deltaMode===1?16:e.deltaMode===2?window.innerHeight:1);
+    const gap=now-lastWheel;
+    const reversed=lastDirection!==0 && direction!==lastDirection && delta>=5;
+    if(consumed && gap<170 && !reversed){
+      lastWheel=now;
+      e.preventDefault();
+      return;
+    }
+    const wasMoving=targetIndex>=0 && now<movingUntil;
     lastWheel=now;
-    if(gestureActive && (now<lockedUntil || elapsed<160)){e.preventDefault();return;}
-    gestureActive=false;
+    lastDirection=direction;
+    consumed=false;
     const nav=header?header.getBoundingClientRect().height:0;
-    const viewport=window.innerHeight;
+    const viewport=window.innerHeight, visible=viewport-nav;
     const rects=guides.map(g=>g.getBoundingClientRect());
-    const active=rects.findIndex(r=>r.top<=nav+8 && r.bottom>nav+8);
-    if(active<0)return;
-    const r=rects[active], direction=e.deltaY>0?1:-1;
-    const next=guides[active+direction];
-    if(!next)return;
-    // If content is taller than the visible area, never skip unseen content.
-    if(direction>0 && r.bottom>viewport+10)return;
-    if(direction<0 && r.top<nav-10 && r.height>viewport-nav+10)return;
+    // Prefer the manual aligned with the sticky header; tolerate fractional
+    // scroll positions and use the pending destination during a rapid reversal.
+    let active=rects.findIndex(r=>Math.abs(r.top-nav)<=32);
+    if(wasMoving && reversed)active=targetIndex;
+    if(active<0)active=rects.findIndex(r=>r.top<=nav+1 && r.bottom>nav+1);
+    if(active<0){targetIndex=-1;return;}
+    const r=rects[active], oversized=r.height>visible+10;
+    if(oversized && !wasMoving){
+      // Keep the complete text accessible on short screens before snapping.
+      if(direction>0 && r.bottom>viewport+12){targetIndex=-1;return;}
+      if(direction<0 && r.top<nav-12){targetIndex=-1;return;}
+    }
+    const destination=active+direction;
+    if(destination<0 || destination>=guides.length){targetIndex=-1;return;}
     e.preventDefault();
-    goTo(next,now);
+    goTo(destination,now,nav);
   },{passive:false});
 })();
 </script>
