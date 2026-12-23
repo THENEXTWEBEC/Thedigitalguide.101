@@ -310,6 +310,15 @@ dialog{background:var(--paper);color:var(--ink);padding:0;border:1px solid var(-
 .product-info h2#title-boys-math{font-size:clamp(40px,4.4vw,66px);line-height:.97;max-width:none}
 @media(max-width:639px){.product-info h2#title-boys-math{font-size:clamp(35px,10.8vw,52px)}}
 @media(min-width:900px) and (min-height:600px){.product-section .product-info h2#title-boys-math{font-size:clamp(30px,min(4vw,5.25vh),56px)}}
+
+/* Manual fallback navigation */
+.guide-up{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:40;display:grid;place-items:center;width:52px;height:52px;padding:0;border:1px solid var(--paper);border-radius:50%;background:var(--ink);color:var(--paper);box-shadow:0 3px 14px #211f2030;transition:background .18s,transform .18s}
+.guide-up svg{width:23px;height:23px}
+.guide-up:hover{background:#3e3b35;transform:translateY(-2px)}
+.guide-up:active{transform:translateY(0)}
+body.locked .guide-up{visibility:hidden;pointer-events:none}
+@media(max-width:639px){.guide-up{right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:46px;height:46px}}
+@media(prefers-reduced-motion:reduce){.guide-up{transition:none}}
 </style>
 <!-- Embedded Montserrat font license:
 Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
@@ -449,6 +458,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <section class="how" id="como-funciona" aria-labelledby="how-title"><h2 id="how-title">How it works</h2><div class="how-grid"><article class="how-step"><span>01</span><h3>Pick your problem.</h3><p>Choose what you want to make easier, explore what’s inside, and try a free preview.</p></article><article class="how-step"><span>02</span><h3>Get the guide.</h3><p>Add your favorites to your cart. Checkout is currently available as a demo only.</p></article><article class="how-step"><span>03</span><h3>Put it into practice.</h3><p>Once the store launches, your digital files will be delivered privately after payment is confirmed.</p></article></div></section>
 <section class="faq" id="preguntas" aria-labelledby="faq-title"><div class="faq-intro"><h2 id="faq-title">Good to<br>know.</h2><p>Everything you need to know before you choose your next guide.</p></div><div class="faq-list"><details><summary>What are digital guides?</summary><p>Practical digital downloads with instructions, exercises and templates depending on the topic. No physical products are shipped.</p></details><details><summary>How will I receive my files?</summary><p>Once purchases are enabled, you will receive a private download link by email after payment verification. This demo does not charge you or unlock paid files.</p></details><details><summary>Do I need an account?</summary><p>No. The planned checkout supports guest purchases using your email address.</p></details><details><summary>What currency are prices in?</summary><p>All launch prices are in US dollars (USD). Products without a price are marked Coming soon.</p></details><details><summary>Why isn't The Happy Dog Kitchen available yet?</summary><p>It is pending veterinary review and will remain unavailable until that review is completed. The guide is not a substitute for veterinary care.</p></details><details><summary>What language are the guides in?</summary><p>Dinner Sorted! is in English. Other guides currently have Spanish originals or are in development; English editions are planned. Free previews are available in English.</p></details></div></section>
 </main>
+<button class="guide-up" id="guide-up" type="button" aria-label="Previous guide" title="Previous guide" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
 <footer class="footer"><div class="footer-top"><a class="footer-logo" href="#inicio" aria-label="THE DIGITAL GUIDE 101, back to home"><span>THE DIGITAL</span><span>GUIDE 101</span></a><div class="footer-links"><a href="#guias">Guides</a><a href="#preguntas">FAQs</a><a href="https://www.instagram.com/thedigitalguide.101/" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div></div><div class="footer-bottom"><span>© 2026 THE DIGITAL GUIDE 101 · Less guesswork. More doing. Practical guides for real life.</span><span>Demo store · No real payments</span></div></footer>
 <dialog id="content-dialog" aria-labelledby="content-title"><div class="dialog-head"><h2 id="content-title">A closer look.</h2><button class="close" data-close aria-label="Close window">×</button></div><div class="dialog-body" id="content-body"></div></dialog>
 <dialog id="cart-dialog" class="cart-dialog" aria-labelledby="cart-title"><div class="dialog-head"><h2 id="cart-title">Your cart <span id="cart-heading-count"></span></h2><button class="close" data-close aria-label="Close cart">×</button></div><div class="cart-body" id="cart-body"></div></dialog>
@@ -571,6 +581,36 @@ window.addEventListener('resize',fitBrandTitle,{passive:true});
     movingUntil=now+650;
     consumed=true;
     window.scrollTo({top:window.scrollY+guides[index].getBoundingClientRect().top-nav,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }
+
+  // The fixed button works even when wheel gestures are not supported.
+  const up=document.getElementById('guide-up');
+  if(up && guides.length){
+    const navHeight=()=>header?header.getBoundingClientRect().height:0;
+    function previousGuide(){
+      const nav=navHeight(), rects=guides.map(g=>g.getBoundingClientRect());
+      const active=rects.findIndex(r=>r.top<=nav+24 && r.bottom>nav+24);
+      if(active===0)return {element:null,label:'Back to top'};
+      if(active>0)return {element:guides[active-1],label:'Previous guide'};
+      const passed=rects.reduce((index,r,i)=>r.top<=nav+24?i:index,-1);
+      return passed>=0?{element:guides[passed],label:'Previous guide'}:null;
+    }
+    function updateGuideUp(){
+      const previous=previousGuide();
+      up.hidden=!previous;
+      if(previous){up.setAttribute('aria-label',previous.label);up.title=previous.label;}
+    }
+    up.addEventListener('click',()=>{
+      const previous=previousGuide();
+      if(!previous)return;
+      targetIndex=-1;movingUntil=0;lastWheel=-Infinity;lastDirection=0;consumed=false;
+      const top=previous.element?window.scrollY+previous.element.getBoundingClientRect().top-navHeight():0;
+      window.scrollTo({top:Math.max(0,top),behavior:'instant'});
+      updateGuideUp();
+    });
+    window.addEventListener('scroll',updateGuideUp,{passive:true});
+    window.addEventListener('resize',updateGuideUp,{passive:true});
+    updateGuideUp();
   }
   window.addEventListener('wheel',function(e){
     if(!desktop.matches || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY) || document.querySelector('dialog[open]') || document.body.classList.contains('locked') || e.target.closest?.('input,textarea,select,[contenteditable],.hero-books') || !e.deltaY || !e.cancelable)return;
