@@ -78,7 +78,7 @@ dialog{background:var(--paper);color:var(--ink);padding:0;border:1px solid var(-
 .theme-ia h2{font-size:clamp(42px,4.35vw,65px)}
 .includes li{font-size:14px}.button{border-radius:40px;padding:13px 20px;font-size:13px}
 .details-link{font-size:12px}
-.theme-ia{background:#C75320;color:#211A17}
+.theme-ia{background:#C75320;color:#fffaf2}
 .cover-ai{background:var(--lavender);color:#352b51}
 .cover-ai .mini-panel{background:#f6f2ff;border-color:#352b51;box-shadow:1cqw 1cqw 0 #7866a8;color:#352b51}
 .cover-ai .mini-chart i{background:#afa0d5}.cover-ai .mini-chart i:nth-child(7){background:#352b51}
@@ -374,6 +374,12 @@ body.locked .guide-up{visibility:hidden;pointer-events:none}
 .theme-fuel{background:#dce5d5;color:#1e1c19}.cover-fuel{background:#173b2b}.cover-fuel img{width:100%;height:100%;object-fit:cover;display:block}
 .availability-note{margin:16px 0 10px;font:700 13px/1.35 var(--body);letter-spacing:.02em;text-transform:uppercase;color:var(--ink)}
 .finance-options + .availability-note{margin-top:18px}
+
+/* Warm orange treatment for the AI dashboard cover. */
+.theme-ia .cover-ai::after{content:"";position:absolute;inset:0;background:#de7735;mix-blend-mode:color;pointer-events:none;z-index:2}
+.theme-ia .cover-ai{background:#e89b65}
+.theme-ia .product-info,.theme-ia .product-info h2,.theme-ia .product-info .availability-note,.theme-ia .product-info .details-link{color:#fffaf2}
+.theme-ia .product-info .secondary{color:#211a17}
 </style>
 <!-- Embedded Montserrat font license:
 Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
