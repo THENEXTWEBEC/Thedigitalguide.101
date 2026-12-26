@@ -381,6 +381,27 @@ body.locked .guide-up{visibility:hidden;pointer-events:none}
 .theme-ia .cover-ai{background:#e89b65}
 .theme-ia .product-info,.theme-ia .product-info h2,.theme-ia .product-info .availability-note,.theme-ia .product-info .details-link{color:#fffaf2}
 .theme-ia .product-info .secondary{color:#211a17}
+
+/* A closer look: cover and original interior pages. */
+.detail-gallery{min-width:0;color:var(--ink)}
+.detail-gallery-stage{position:relative;aspect-ratio:4/5;background:#eee8dc;overflow:hidden;touch-action:pan-y}
+.detail-gallery-slide{position:absolute;inset:0;display:grid;place-items:center}
+.detail-gallery-slide[hidden]{display:none!important}
+.detail-gallery-slide>.cover{width:100%;height:100%}
+.detail-gallery-slide>img{width:100%;height:100%;object-fit:contain;display:block}
+.detail-gallery-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px;margin-top:12px}
+.detail-gallery-nav button{background:transparent;color:var(--ink);cursor:pointer;font:inherit}
+.detail-gallery-arrow{display:grid;place-items:center;width:44px;height:44px;border:1px solid currentColor;border-radius:50%}
+.detail-gallery-arrow svg{width:21px;height:21px}
+.detail-gallery-arrow:hover{background:var(--ink);color:var(--paper)}
+.detail-gallery-count{display:block;text-align:center;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:.02em}
+.detail-gallery-dots{display:flex;justify-content:center;gap:2px;margin-top:3px}
+.detail-gallery-dot{display:grid;place-items:center;width:28px;height:28px;border:0;padding:0}
+.detail-gallery-dot::after{content:"";display:block;width:8px;height:8px;border:1px solid currentColor;border-radius:50%}
+.detail-gallery-dot[aria-pressed="true"]::after{background:currentColor}
+.detail-gallery button:focus-visible,.detail-gallery:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media(max-width:680px){.detail-art:has(.detail-gallery){max-width:min(100%,340px);margin:0 auto 24px}}
+
 </style>
 <!-- Embedded Montserrat font license:
 Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
@@ -579,7 +600,62 @@ function guidePayHTML(id){
 function guideSampleHTML(id){
   return `<button type="button" class="button secondary guide-preview" data-sample="${id}">View sample <span aria-hidden="true"><svg class="thin-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 19 19 5M8 5h11v11"/></svg></span></button>`;
 }
-function showDetails(id){const p=byId(id);if(!p)return;const cover=$(`#${p.coverId||id} .cover`).outerHTML;const status=id==='frenchie'?'Pending veterinary review':p.billing==='recurring'?'Monthly subscription planned · Not available yet':p.price===null?'Coming soon · Price to be announced':p.availability==='coming_soon'?'Coming soon · In development':'';showContent('A closer look.',`<div class="detail-layout"><div class="detail-art">${cover}</div><div class="detail-copy"><div class="sample-label">${p.cat} · ${p.billing==="recurring"?"Blog / Monthly subscription":"Digital guide"}</div><h3>${p.title}</h3><p>${p.description}</p><ul>${p.includes.map(t=>`<li>${t}</li>`).join('')}</ul>${p.proof?'<div class="product-proof"><strong>Based on real NextWebEC projects</strong><p>'+escapeHTML(p.proof)+'</p></div>':''}<p class="format">${p.meta}</p>${status?'<p class="review-status">'+status+'</p>':''}${productPriceHTML(p)}<div class="dialog-actions guide-actions">${guidePayHTML(id)}${guideSampleHTML(id)}</div><p class="sample-note">${id==='cocina'?'The PDF contains 45 pages and 15 recipes in English. ':''}${p.billing==="recurring"?"Monthly subscriptions are planned for a future release and will not be charged as a one-time purchase.":p.price===null?"Price and availability will be announced soon.":p.availability==="coming_soon"?"This product is in development. Payment will be available after release.":"Complete files will be delivered privately after payment verification. Online payments are opening soon."}</p></div></div>`);}
+
+const detailPreviewPages={
+  cocina:['dinner-sorted-cookbook-p2.webp','dinner-sorted-cookbook-p3.webp'],
+  frenchie:['the-happy-dog-kitchen-cookbook-p2.webp','the-happy-dog-kitchen-cookbook-p3.webp'],
+  viajes:['the-stress-free-travel-planner-p2.webp','the-stress-free-travel-planner-p3.webp']
+};
+function detailGalleryHTML(id,cover){
+  const pages=detailPreviewPages[id];
+  if(!pages)return cover;
+  const arrow=(direction)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(direction===-1?'M20 12H4m6-6-6 6 6 6':'M4 12h16m-6-6 6 6-6 6')+'"/></svg>';
+  const slides='<div class="detail-gallery-slide">'+cover+'</div>'+pages.map((url,i)=>'<div class="detail-gallery-slide" hidden><img src="./guide-previews/'+url+'" alt="Preview of page '+(i+2)+'" draggable="false"></div>').join('');
+  const dots=['Cover','Page 2','Page 3'].map((label,i)=>'<button type="button" class="detail-gallery-dot" data-page="'+i+'" aria-label="Show '+label+'" aria-pressed="'+(i===0)+'"></button>').join('');
+  return '<section class="detail-gallery" role="region" aria-roledescription="carousel" aria-label="Guide preview" tabindex="0"><div class="detail-gallery-stage">'+slides+'</div><div class="detail-gallery-nav"><button type="button" class="detail-gallery-arrow" data-direction="-1" aria-label="Previous image">'+arrow(-1)+'</button><div><span class="detail-gallery-count" aria-live="polite">Cover · 1 / 3</span><div class="detail-gallery-dots">'+dots+'</div></div><button type="button" class="detail-gallery-arrow" data-direction="1" aria-label="Next image">'+arrow(1)+'</button></div></section>';
+}
+function initDetailGallery(){
+  const gallery=document.querySelector('#content-body .detail-gallery');
+  if(!gallery)return;
+  const stage=gallery.querySelector('.detail-gallery-stage');
+  const slides=[...gallery.querySelectorAll('.detail-gallery-slide')];
+  const dots=[...gallery.querySelectorAll('.detail-gallery-dot')];
+  const count=gallery.querySelector('.detail-gallery-count');
+  let index=0;
+  function show(i){
+    index=(i+slides.length)%slides.length;
+    slides.forEach((slide,n)=>{slide.hidden=n!==index;});
+    dots.forEach((dot,n)=>dot.setAttribute('aria-pressed',String(n===index)));
+    count.textContent=(index===0?'Cover':'Page '+(index+1))+' · '+(index+1)+' / '+slides.length;
+  }
+  gallery.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(!button)return;
+    if(button.hasAttribute('data-direction'))show(index+Number(button.dataset.direction));
+    else if(button.hasAttribute('data-page'))show(Number(button.dataset.page));
+  });
+  gallery.addEventListener('keydown',event=>{
+    if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
+      event.preventDefault();show(index+(event.key==='ArrowRight'?1:-1));
+    }else if(event.key==='Home'||event.key==='End'){
+      event.preventDefault();show(event.key==='Home'?0:slides.length-1);
+    }
+  });
+  let touch=null;
+  stage.addEventListener('touchstart',event=>{
+    if(event.touches.length!==1){touch=null;return;}
+    touch={x:event.touches[0].clientX,y:event.touches[0].clientY};
+  },{passive:true});
+  stage.addEventListener('touchend',event=>{
+    if(!touch)return;
+    const end=event.changedTouches[0],dx=end.clientX-touch.x,dy=end.clientY-touch.y;
+    touch=null;
+    if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(dy)*1.4)show(index+(dx<0?1:-1));
+  },{passive:true});
+  stage.addEventListener('touchcancel',()=>{touch=null;},{passive:true});
+}
+
+function showDetails(id){const p=byId(id);if(!p)return;const cover=$(`#${p.coverId||id} .cover`).outerHTML;const status=id==='frenchie'?'Pending veterinary review':p.billing==='recurring'?'Monthly subscription planned · Not available yet':p.price===null?'Coming soon · Price to be announced':p.availability==='coming_soon'?'Coming soon · In development':'';showContent('A closer look.',`<div class="detail-layout"><div class="detail-art">${detailGalleryHTML(id,cover)}</div><div class="detail-copy"><div class="sample-label">${p.cat} · ${p.billing==="recurring"?"Blog / Monthly subscription":"Digital guide"}</div><h3>${p.title}</h3><p>${p.description}</p><ul>${p.includes.map(t=>`<li>${t}</li>`).join('')}</ul>${p.proof?'<div class="product-proof"><strong>Based on real NextWebEC projects</strong><p>'+escapeHTML(p.proof)+'</p></div>':''}<p class="format">${p.meta}</p>${status?'<p class="review-status">'+status+'</p>':''}${productPriceHTML(p)}<div class="dialog-actions guide-actions">${guidePayHTML(id)}${guideSampleHTML(id)}</div><p class="sample-note">${id==='cocina'?'The PDF contains 45 pages and 15 recipes in English. ':''}${p.billing==="recurring"?"Monthly subscriptions are planned for a future release and will not be charged as a one-time purchase.":p.price===null?"Price and availability will be announced soon.":p.availability==="coming_soon"?"This product is in development. Payment will be available after release.":"Complete files will be delivered privately after payment verification. Online payments are opening soon."}</p></div></div>`);initDetailGallery();}
 const sampleDownloads={
 'boys-math':{name:'Boys-Math-Sample.csv',type:'text/csv;charset=utf-8',text:'\uFEFFCategory,Planned USD,Actual USD\r\nIncome,1800,\r\nHousing,600,\r\nFood,250,\r\nTransport,150,\r\nSubscriptions,50,\r\nOther expenses,250,\r\nSavings goal,500,\r\n\r\nFREE SAMPLE - EXAMPLE DATA,,\r\n'},
 cocina:{name:'Dinner-Sorted-Sample.pdf',type:'application/pdf',url:'Dinner-Sorted-Sample.pdf.base64'},
