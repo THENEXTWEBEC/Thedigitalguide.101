@@ -1114,5 +1114,23 @@ window.addEventListener('resize',fitBrandTitle,{passive:true});
 })();
 
 </script>
+<script>
+(function () {
+  // Remove only the obsolete page-version parameter and the home fragment.
+  var url = new URL(window.location.href);
+  var changed = url.searchParams.has('v') || url.hash === '#inicio';
+  url.searchParams.delete('v');
+  if (url.hash === '#inicio') url.hash = '';
+  if (changed) window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+
+  document.addEventListener('click', function (event) {
+    var link = event.target.closest('a[href="#inicio"]');
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    document.getElementById('inicio').scrollIntoView({ behavior: 'smooth' });
+  });
+})();
+</script>
 </body>
 </html>
