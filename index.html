@@ -821,7 +821,7 @@ function showWorkbookSample(id){
   demo.addEventListener('input',update);demo.querySelector('[data-workbook-reset]').addEventListener('click',()=>{demo.querySelectorAll('[data-workbook-row]').forEach(input=>input.value=w.rows[Number(input.dataset.workbookRow)][2]);const due=demo.querySelector('[data-workbook-outstanding]');if(due)due.value=w.outstanding;update();});
 }
 function detailGalleryHTML(id,cover){
-  const pages=id==='flight'?['plane-spotter-p1.svg','plane-spotter-p2.svg']:detailPreviewPages[id],w=workbookSamples[id];
+  const pages=id==='flight'?['plane-spotter-p1.svg','plane-spotter-p2.svg']:id==='casa'?['home-reset-p1.svg','home-reset-p2.svg']:detailPreviewPages[id],w=workbookSamples[id];
   const arrow=(direction)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(direction===-1?'M20 12H4m6-6-6 6 6 6':'M4 12h16m-6-6 6 6-6 6')+'"/></svg>';
   if(!pages&&!w)return '<div class="cover-only">'+cover+'<p class="preview-pending">Interior sample coming soon.</p></div>';
   const items=pages?pages.map((url,i)=>({label:i===0?'Cover · Page 1':'Page 2',html:'<img src="./guide-previews/'+escapeHTML(url)+'" alt="Original PDF page '+(i+1)+'" draggable="false">'})):[{label:'Cover',html:cover},{label:'Excel demo',html:workbookDemoHTML(id,false)}];
