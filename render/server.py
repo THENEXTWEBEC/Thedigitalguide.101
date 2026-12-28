@@ -6,6 +6,7 @@ LIVE credentials and Gmail SMTP only in Render environment variables.
 import base64
 import hashlib
 import html
+import hmac
 import json
 import mimetypes
 import os
@@ -136,16 +137,12 @@ def paypal_call(method, path, payload=None, request_id=None):
     with urllib.request.urlopen(req, timeout=25) as r:
         return json.load(r)
 
-def order_links(ref):
-    with db() as c:
-        row = c.execute("SELECT skus FROM orders WHERE ref=? AND state='PAID'", (ref,)).fetchone()
-        deliveries = c.execute("SELECT token_hash FROM deliveries WHERE ref=?", (ref,)).fetchall()
-    if not row:
-        return []
-    # Tokens are stored as hashes, so generate links from order's per-SKU tokens
-    # stored in a separate in-memory map is not possible. Return links are created
-    # during verification and carried to the success page by the caller.
-    return []
+def delivery_token(ref, sku):
+    secret = os.getenv("DELIVERY_SECRET_KEY", "")
+    if len(secret) < 32:
+        raise RuntimeError("DELIVERY_SECRET_KEY must be at least 32 characters")
+    raw = hmac.new(secret.encode(), (ref + ":" + sku).encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
 def verify_and_capture(ref, secret, paypal_id):
     with db() as c:
@@ -182,20 +179,14 @@ def verify_and_capture(ref, secret, paypal_id):
                 c.execute("UPDATE orders SET state='PAID',capture_id=?,paid_at=? WHERE ref=?",
                           (captured["id"], int(time.time()), ref))
                 for sku in json.loads(row["skus"]):
-                    token = secrets.token_urlsafe(32)
+                    token = delivery_token(ref, sku)
                     c.execute("INSERT INTO deliveries(token_hash,ref,sku,expires_at) VALUES(?,?,?,?)",
                               (hashlib.sha256(token.encode()).hexdigest(), ref, sku, int(time.time()) + 7*86400))
-                    # Persist the raw token encrypted? We only need it for the return page and email now.
-                    # It must be recoverable for retry if SMTP is temporarily unavailable.
-                    c.execute("CREATE TABLE IF NOT EXISTS delivery_tokens(token_hash TEXT PRIMARY KEY, token TEXT NOT NULL)")
-                    c.execute("INSERT INTO delivery_tokens(token_hash,token) VALUES(?,?)",
-                              (hashlib.sha256(token.encode()).hexdigest(), token))
             elif old["capture_id"] != captured["id"]:
                 raise ValueError("capture mismatch")
     with db() as c:
-        tokens = c.execute("""SELECT d.sku,t.token FROM deliveries d JOIN delivery_tokens t
-            ON t.token_hash=d.token_hash WHERE d.ref=?""", (ref,)).fetchall()
-    return [(x["sku"], x["token"]) for x in tokens]
+        paid = c.execute("SELECT skus FROM orders WHERE ref=? AND state='PAID'", (ref,)).fetchone()
+    return [(sku, delivery_token(ref, sku)) for sku in json.loads(paid["skus"])]
 
 def smtp_ready():
     return all(os.getenv(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM"))
@@ -366,9 +357,9 @@ class Handler(BaseHTTPRequestHandler):
         <p>File<br><input id="file" type="file"></p><button id="send">Upload</button><pre id="result"></pre>
         <script>
         const sel=document.querySelector('#sku');
-        fetch('/admin/assets').then(r=>r.json()).then(x=>{for(const [id,files] of Object.entries(x)){const o=document.createElement('option');o.value=id;o.textContent=id+' — '+(files.length?files.join(', '):'no files uploaded');sel.append(o);}});
+        document.querySelector('#key').addEventListener('change',async()=>{const r=await fetch('/admin/assets',{headers:{'X-Upload-Key':document.querySelector('#key').value}});if(!r.ok){document.querySelector('#result').textContent='Admin key not accepted';return;}const x=await r.json();sel.replaceChildren();for(const [id,files] of Object.entries(x)){const o=document.createElement('option');o.value=id;o.textContent=id+' — '+(files.length?files.join(', '):'no files uploaded');sel.append(o);}});
         document.querySelector('#send').onclick=async()=>{const f=document.querySelector('#file').files[0], key=document.querySelector('#key').value, sku=sel.value;
-        if(!f||!key)return;const r=await fetch('/admin/upload?sku='+encodeURIComponent(sku)+'&filename='+encodeURIComponent(f.name),{method:'POST',headers:{'X-Upload-Key':key,'Content-Type':'application/octet-stream'},body:f});document.querySelector('#result').textContent=await r.text();};
+        if(!f||!key)return;const r=await fetch('/admin/upload?sku='+encodeURIComponent(sku)+'&filename='+encodeURIComponent(f.name),{method:'POST',headers:{'X-Upload-Key':key,'Content-Type':'application/octet-stream'},body:f});document.querySelector('#result').textContent=await r.text();if(r.ok)document.querySelector('#key').dispatchEvent(new Event('change'));};
         </script>"""
         return self.page("Guide file upload", body)
 
