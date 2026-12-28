@@ -1132,7 +1132,7 @@ async function syncCheckoutAvailability(){
       }
     }
   }catch(_){}
-  for(const b of $('[data-checkout-sku]')){
+  for(const b of $$('[data-checkout-sku]')){
     const p=byId(b.dataset.checkoutSku),enabled=isOneTimePurchasable(p);
     b.disabled=!enabled;b.firstChild.textContent=enabled?'Buy now ':'Coming soon ';
     if(enabled){b.dataset.add=p.id;b.removeAttribute('title');b.setAttribute('aria-label','Buy '+p.title);b.setAttribute('aria-describedby','checkout-notice');}
@@ -1140,7 +1140,7 @@ async function syncCheckoutAvailability(){
     const section=b.closest('.product-section'),note=section?.querySelector('.availability-note');
     if(note&&enabled){note.textContent='Available now · One-time purchase';section.querySelectorAll('.format').forEach(el=>{if(el.textContent.startsWith('Coming soon'))el.hidden=true;else el.textContent=el.textContent.replace(/\s*·\s*In development/gi,'');});const small=b.closest('.finance-tier')?.querySelector('.finance-tier-copy small');if(small)small.hidden=true;}
   }
-  for(const note of $('.availability-note')){
+  for(const note of $$('.availability-note')){
     if(note.textContent==='Checkout availability is being verified.')note.textContent=note.closest('#frenchie')?'Pending veterinary review':'Coming soon';
   }
   cart=[...new Set([...pendingCart,...cart])].filter(id=>isOneTimePurchasable(byId(id)));pendingCart=[];persist();
