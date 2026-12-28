@@ -1,0 +1,28 @@
+name: Staged checkout safety tests
+on:
+  push:
+    branches: [dugh/checkout-hardening-20261228]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate backend without real credentials
+        working-directory: render
+        run: python3 -m unittest -v test_checkout
+      - name: Validate embedded JavaScript syntax
+        run: |
+          node <<'JS'
+          const fs = require('fs');
+          const html = fs.readFileSync('index.html','utf8');
+          const scripts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+          for (const [, attrs, code] of scripts) {
+            if (attrs.includes('application/ld+json')) JSON.parse(code);
+            else new Function(code);
+          }
+          console.log('All script syntax checks passed.');
+          JS
