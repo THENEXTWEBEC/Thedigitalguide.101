@@ -443,12 +443,55 @@ class Handler(BaseHTTPRequestHandler):
         body = """<p>Use this private upload screen to add paid deliverables. Access requires the Render secret ADMIN_UPLOAD_KEY.</p>
         <label>Admin key<br><input id="key" type="password" autocomplete="off" style="width:100%;padding:10px"></label>
         <p>Product<br><select id="sku" style="width:100%;padding:10px"></select></p>
-        <p>File<br><input id="file" type="file"></p><button id="send">Upload</button><pre id="result"></pre>
+        <p>File<br><input id="file" type="file"></p><button id="send">Upload</button>
+        <hr><h2>Bulk upload / Carga por lote</h2>
+        <p>Select the prepared private folder with the finished deliverables. Files will be matched to products by their exact approved filenames.</p>
+        <p><input id="batch" type="file" webkitdirectory multiple><br><span id="batch-preview" role="status">No folder selected</span></p>
+        <button id="batch-send" disabled>Upload all selected files</button><pre id="batch-result" aria-live="polite" style="white-space:pre-wrap"></pre>
+        <pre id="result"></pre>
         <script>
         const sel=document.querySelector('#sku');
         document.querySelector('#key').addEventListener('change',async()=>{const r=await fetch('/admin/assets',{headers:{'X-Upload-Key':document.querySelector('#key').value}});if(!r.ok){document.querySelector('#result').textContent='Admin key not accepted';return;}const x=await r.json();sel.replaceChildren();for(const [id,files] of Object.entries(x)){const o=document.createElement('option');o.value=id;o.textContent=id+' — '+(files.length?files.join(', '):'no files uploaded');sel.append(o);}});
         document.querySelector('#send').onclick=async()=>{const f=document.querySelector('#file').files[0], key=document.querySelector('#key').value, sku=sel.value;
         if(!f||!key)return;const r=await fetch('/admin/upload?sku='+encodeURIComponent(sku)+'&filename='+encodeURIComponent(f.name),{method:'POST',headers:{'X-Upload-Key':key,'Content-Type':'application/octet-stream'},body:f});document.querySelector('#result').textContent=await r.text();if(r.ok)document.querySelector('#key').dispatchEvent(new Event('change'));};
+        const batch=document.querySelector('#batch'), batchSend=document.querySelector('#batch-send'), batchResult=document.querySelector('#batch-result'), preview=document.querySelector('#batch-preview');
+        batch.addEventListener('change',()=>{const fs=Array.from(batch.files);batchSend.disabled=!fs.length;preview.textContent=fs.length+' files selected ('+(fs.reduce((n,f)=>n+f.size,0)/1024/1024).toFixed(1)+' MB).';batchResult.textContent='';});
+        batchSend.onclick=async()=>{
+          const fs=Array.from(batch.files), key=document.querySelector('#key').value;
+          if(!key||!fs.length){batchResult.textContent='Enter the admin key and select a folder.';return;}
+          batchSend.disabled=true;batch.disabled=true;document.querySelector('#send').disabled=true;document.querySelector('#key').disabled=true;
+          let done=0;
+          try{
+            const headers={'X-Upload-Key':key};
+            const conf=await fetch('/admin/config',{headers,cache:'no-store'});
+            if(!conf.ok)throw new Error('Admin key not accepted.');
+            const config=await conf.json();
+            const mapping=new Map(), ambiguous=new Set();
+            for(const [sku,names] of Object.entries(config.required_files||{})){
+              for(const name of names){if(mapping.has(name))ambiguous.add(name);else mapping.set(name,sku);}
+            }
+            const seen=new Set();
+            for(const f of fs){
+              if(!mapping.has(f.name)||ambiguous.has(f.name)||seen.has(f.name)||!f.size||f.size>100*1024*1024)throw new Error('Unexpected, duplicate, empty, or oversized file: '+f.name);
+              seen.add(f.name);
+            }
+            batchResult.textContent='Verified '+fs.length+' filenames. Uploading...';
+            for(const f of fs){
+              const sku=mapping.get(f.name);
+              batchResult.textContent='Uploading '+(done+1)+' / '+fs.length+' — '+f.name;
+              const r=await fetch('/admin/upload?sku='+encodeURIComponent(sku)+'&filename='+encodeURIComponent(f.name),{method:'POST',headers:{...headers,'Content-Type':'application/octet-stream'},body:f});
+              if(!r.ok)throw new Error('Upload failed for '+f.name+' (HTTP '+r.status+').');
+              done++;
+            }
+            const check=await fetch('/admin/assets',{headers,cache:'no-store'});
+            if(!check.ok)throw new Error('Uploads completed but inventory could not be confirmed.');
+            const assets=await check.json();
+            for(const f of fs){if(!Array.isArray(assets[mapping.get(f.name)])||!assets[mapping.get(f.name)].includes(f.name))throw new Error('Inventory did not confirm '+f.name);}
+            batchResult.textContent='Complete: '+done+' of '+fs.length+' files uploaded and verified on the private server.';
+            document.querySelector('#key').dispatchEvent(new Event('change'));
+          }catch(err){batchResult.textContent='Stopped after '+done+' of '+fs.length+' files. '+String(err.message||err);}
+          finally{batch.disabled=false;batchSend.disabled=!batch.files.length;document.querySelector('#send').disabled=false;document.querySelector('#key').disabled=false;}
+        };
         </script>"""
         return self.page("Guide file upload", body)
 
