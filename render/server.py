@@ -16,6 +16,7 @@ import smtplib
 import sqlite3
 import ssl
 import time
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,24 +36,65 @@ SITE_ORIGINS = {x.strip().rstrip("/") for x in os.getenv(
 PAYPAL_API = "https://api-m.paypal.com"
 UPLOAD_KEY = os.getenv("ADMIN_UPLOAD_KEY", "")
 MAX_UPLOAD = 100 * 1024 * 1024
-ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".xls", ".html", ".zip", ".csv"}
+ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".xls", ".html", ".zip", ".csv", ".txt"}
 CATALOG = {
     "cocina": {"title": "Dinner Sorted!", "cents": 849, "enabled": True},
     "frenchie": {"title": "The Happy Dog Kitchen", "cents": 849, "enabled": False},
     "finance": {"title": "Girl Math Basic", "cents": 849, "enabled": True},
-    "finance-diy": {"title": "Girl Math DIY", "cents": 1675, "enabled": False},
+    "finance-diy": {"title": "Girl Math DIY", "cents": 1675, "enabled": True},
     "finance-pro": {"title": "Girl Math Pro", "cents": 4935, "enabled": False},
     "boys-math": {"title": "Smart Money Basic", "cents": 849, "enabled": True},
-    "boys-math-diy": {"title": "Smart Money DIY", "cents": 1675, "enabled": False},
+    "boys-math-diy": {"title": "Smart Money DIY", "cents": 1675, "enabled": True},
     "boys-math-pro": {"title": "Smart Money Pro", "cents": 4935, "enabled": False},
     "casa": {"title": "The 7-Day Home Reset", "cents": 675, "enabled": True},
     "viajes": {"title": "The Stress Free Travel Planner", "cents": 675, "enabled": True},
-    "crm": {"title": "Get Your CRM Running!", "cents": 1675, "enabled": False},
-    "flight": {"title": "Plane Spotter!", "cents": 849, "enabled": False},
-    "fuel-move": {"title": "Eat. Lift. Repeat.", "cents": 1199, "enabled": False},
+    "crm": {"title": "Get Your CRM Running!", "cents": 1675, "enabled": True},
+    "flight": {"title": "Plane Spotter!", "cents": 849, "enabled": True},
+    "fuel-move": {"title": "Eat. Lift. Repeat.", "cents": 1199, "enabled": True},
     "webstudio": {"title": "Web Studio Blueprint", "cents": 14975, "enabled": False},
-    "ia": {"title": "Build Your First Business Dashboard", "cents": 4935, "enabled": True},
+    "ia": {"title": "Build Your First Business Dashboard", "cents": 4935, "enabled": False},
 }
+
+# Exact completed deliverable bundles. A partial upload is never sellable.
+REQUIRED_FILES = {
+    "cocina": [
+        "Dinner-Sorted-Cookbook.pdf"
+    ],
+    "finance": [
+        "Girl-Math-Budget-Planner-Guide.pdf",
+        "Girl-Math-Budget-Planner.xlsx"
+    ],
+    "finance-diy": [
+        "Girl-Math-DIY.pdf",
+        "Girl-Math-Master-Prompt.txt"
+    ],
+    "boys-math": [
+        "Smart-Money-Budget-Planner-Guide.pdf",
+        "Smart-Money-Budget-Planner.xlsx"
+    ],
+    "boys-math-diy": [
+        "Smart-Money-DIY.pdf",
+        "Smart-Money-Master-Prompt.txt",
+        "smart-money.html"
+    ],
+    "casa": [
+        "The-7-Day-Home-Reset.pdf"
+    ],
+    "viajes": [
+        "The-Stress-Free-Travel-Planner.pdf"
+    ],
+    "crm": [
+        "Get-Your-CRM-Running.pdf",
+        "Get-Your-CRM-Running-Master-Prompt.txt"
+    ],
+    "flight": [
+        "Plane-Spotter-Ebook.pdf"
+    ],
+    "fuel-move": [
+        "Eat-Lift-Repeat-Nutrition-Guide.pdf"
+    ]
+}
+MAIL_LOCK = threading.Lock()
 
 def db():
     c = sqlite3.connect(DB, timeout=20)
@@ -115,6 +157,17 @@ def assets_for(sku):
             continue
         out.append((row["filename"], p))
     return out
+
+def product_ready(sku):
+    product = CATALOG.get(sku, {})
+    required = REQUIRED_FILES.get(sku)
+    return bool(product.get("enabled") and required and set(required) <= {name for name, _ in assets_for(sku)})
+
+def checkout_ready():
+    keys = ("PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET", "PAYPAL_MERCHANT_ID")
+    return bool(BASE_URL.startswith("https://") and all(os.getenv(k) for k in keys)
+                and len(os.getenv("DELIVERY_SECRET_KEY", "")) >= 32 and smtp_ready()
+                and os.getenv("CHECKOUT_LIVE", "").lower() == "true")
 
 def paypal_token():
     cid, secret = os.getenv("PAYPAL_CLIENT_ID", ""), os.getenv("PAYPAL_CLIENT_SECRET", "")
@@ -192,6 +245,10 @@ def smtp_ready():
     return all(os.getenv(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM"))
 
 def send_email(ref, email, links):
+    with MAIL_LOCK:
+        return _send_email(ref, email, links)
+
+def _send_email(ref, email, links):
     if not smtp_ready():
         return False
     with db() as c:
@@ -217,6 +274,27 @@ def send_email(ref, email, links):
                   (ref, int(time.time())))
     return True
 
+def mail_retry_loop():
+    # A completed payment remains deliverable even if the first SMTP attempt fails.
+    while True:
+        try:
+            if smtp_ready() and BASE_URL:
+                with db() as c:
+                    rows = c.execute("""SELECT o.ref,o.email,o.skus FROM orders o
+                      LEFT JOIN mail_state m ON m.ref=o.ref
+                      WHERE o.state='PAID' AND m.sent_at IS NULL
+                        AND o.paid_at > ? ORDER BY o.paid_at LIMIT 20""",
+                      (int(time.time()) - 7*86400,)).fetchall()
+                for row in rows:
+                    try:
+                        links = [(sku, delivery_token(row["ref"], sku)) for sku in json.loads(row["skus"])]
+                        send_email(row["ref"], row["email"], links)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        time.sleep(120)
+
 def esc(x):
     return html.escape(str(x), quote=True)
 
@@ -224,7 +302,10 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "DigitalGuideDelivery/1.0"
     def log_message(self, fmt, *args):
         # Never log query strings because PayPal return links contain an order secret.
-        print("%s %s" % (self.address_string(), self.path.split("?", 1)[0]))
+        path = self.path.split("?", 1)[0]
+        if path.startswith(("/download/", "/file/")):
+            path = "/" + path.split("/")[1] + "/[redacted]"
+        print("%s %s" % (self.address_string(), path))
 
     def headers_base(self, typ="text/html; charset=utf-8", length=None):
         self.send_header("Content-Type", typ)
@@ -238,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin in SITE_ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("X-Frame-Options", "DENY")
 
@@ -269,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin in SITE_ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
             self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
@@ -281,6 +362,9 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(u.query)
             if u.path == "/healthz":
                 return self.reply(200, b"ok", "text/plain; charset=utf-8")
+            if u.path == "/api/catalog":
+                ready = checkout_ready()
+                return self.reply(200, json.dumps({"ready": ready, "products": {sku: {"cents": p["cents"], "available": ready and product_ready(sku)} for sku, p in CATALOG.items()}}), "application/json")
             if u.path == "/":
                 return self.page("Private delivery service", "<p>The checkout and delivery API is online.</p>")
             if u.path == "/cancel":
@@ -303,7 +387,7 @@ class Handler(BaseHTTPRequestHandler):
                 digest = hashlib.sha256(token.encode()).hexdigest()
                 with db() as c:
                     row = c.execute("""SELECT d.sku,d.expires_at,o.state FROM deliveries d
-                        JOIN orders o ON o.ref=d.ref JOIN delivery_tokens t ON t.token_hash=d.token_hash
+                        JOIN orders o ON o.ref=d.ref
                         WHERE d.token_hash=?""", (digest,)).fetchone()
                     assets = c.execute("SELECT filename,stored_name FROM assets WHERE sku=? ORDER BY filename",
                                        (row["sku"],)).fetchall() if row else []
@@ -329,6 +413,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_asset(row["sku"], asset["filename"], asset["stored_name"])
             if u.path == "/admin":
                 return self.admin_page()
+            if u.path == "/admin/config":
+                if not self.authorized_admin():
+                    return self.reply(401, "Unauthorized", "text/plain")
+                missing = [k for k in ("PAYPAL_CLIENT_ID", "PAYPAL_CLIENT_SECRET", "PAYPAL_MERCHANT_ID", "DELIVERY_SECRET_KEY", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM", "CHECKOUT_LIVE") if not os.getenv(k)]
+                return self.reply(200, json.dumps({"ready": checkout_ready(), "missing": missing, "required_files": REQUIRED_FILES, "products_ready": {sku: product_ready(sku) for sku in CATALOG}}), "application/json")
             if u.path == "/admin/assets":
                 if not self.authorized_admin():
                     return self.reply(401, "Unauthorized", "text/plain")
@@ -367,6 +456,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             u = urllib.parse.urlsplit(self.path)
             if u.path == "/api/checkout":
+                if not checkout_ready():
+                    return self.reply(503, '{"error":"Checkout is not available yet."}', "application/json")
                 if self.headers.get("Origin", "").rstrip("/") not in SITE_ORIGINS:
                     return self.reply(403, '{"error":"origin not allowed"}', "application/json")
                 n = int(self.headers.get("Content-Length", "0"))
@@ -383,7 +474,7 @@ class Handler(BaseHTTPRequestHandler):
                 for item in items:
                     sku = item.get("id") if isinstance(item, dict) else None
                     product = CATALOG.get(sku)
-                    if not product or not product["enabled"] or sku in skus or item.get("quantity") != 1 or not assets_for(sku):
+                    if not product or not product_ready(sku) or sku in skus or item.get("quantity") != 1:
                         return self.reply(400, '{"error":"A guide in your cart is unavailable."}', "application/json")
                     skus.append(sku)
                     total += product["cents"]
@@ -443,6 +534,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     init_db()
+    threading.Thread(target=mail_retry_loop, daemon=True).start()
     port = int(os.getenv("PORT", "10000"))
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
