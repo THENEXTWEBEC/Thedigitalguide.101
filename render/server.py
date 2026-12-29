@@ -364,7 +364,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, b"ok", "text/plain; charset=utf-8")
             if u.path == "/api/catalog":
                 ready = checkout_ready()
-                return self.reply(200, json.dumps({"ready": ready, "products": {sku: {"cents": p["cents"], "available": ready and product_ready(sku)} for sku, p in CATALOG.items()}}), "application/json")
+                return self.reply(200, json.dumps({"ready": ready, "products": {sku: {"title": p["title"], "cents": p["cents"], "available": ready and product_ready(sku)} for sku, p in CATALOG.items()}}), "application/json")
+            if u.path == "/api/payment-config":
+                if not checkout_ready():
+                    return self.reply(503, '{"error":"Checkout unavailable."}', "application/json")
+                return self.reply(200, json.dumps({"clientId": os.getenv("PAYPAL_CLIENT_ID"), "currency": "USD"}), "application/json")
             if u.path == "/":
                 return self.page("Private delivery service", "<p>The checkout and delivery API is online.</p>")
             if u.path == "/cancel":
@@ -498,6 +502,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             u = urllib.parse.urlsplit(self.path)
+            if u.path == "/api/checkout/capture":
+                if self.headers.get("Origin", "").rstrip("/") not in SITE_ORIGINS:
+                    return self.reply(403, '{"error":"origin not allowed"}', "application/json")
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 0 < n <= 4096:
+                    return self.reply(400, '{"error":"invalid request"}', "application/json")
+                data = json.loads(self.rfile.read(n))
+                ref, key, pid = (data.get(k, "") for k in ("ref", "key", "orderId"))
+                if not all(isinstance(x, str) and 0 < len(x) <= 128 for x in (ref, key, pid)):
+                    return self.reply(400, '{"error":"invalid order"}', "application/json")
+                verify_and_capture(ref, key, pid)
+                return self.reply(200, json.dumps({"status": "COMPLETED", "confirmationUrl": BASE_URL + "/return?" + urllib.parse.urlencode({"ref": ref, "key": key, "token": pid})}), "application/json")
             if u.path == "/api/checkout":
                 if not checkout_ready():
                     return self.reply(503, '{"error":"Checkout is not available yet."}', "application/json")
@@ -521,22 +537,38 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(400, '{"error":"A guide in your cart is unavailable."}', "application/json")
                     skus.append(sku)
                     total += product["cents"]
+                mode = data.get("mode", "redirect")
+                if mode not in ("redirect", "sdk"):
+                    return self.reply(400, '{"error":"Invalid checkout method."}', "application/json")
+                if mode == "sdk" and data.get("expectedTotalCents") != total:
+                    return self.reply(409, '{"error":"Prices changed. Reload checkout."}', "application/json")
                 ref, key = uuid.uuid4().hex, secrets.token_urlsafe(32)
                 with db() as c:
                     c.execute("INSERT INTO orders(ref,secret_hash,email,skus,total_cents,created_at) VALUES(?,?,?,?,?,?)",
                               (ref, hashlib.sha256(key.encode()).hexdigest(), email, json.dumps(skus), total, int(time.time())))
                 ret = BASE_URL + "/return?" + urllib.parse.urlencode({"ref": ref, "key": key})
-                result = paypal_call("POST", "/v2/checkout/orders", {
+                payload = {
                     "intent": "CAPTURE",
                     "purchase_units": [{"reference_id": ref, "payee": {"merchant_id": os.getenv("PAYPAL_MERCHANT_ID", "")},
-                        "amount": {"currency_code": "USD", "value": "%.2f" % (total / 100)}}],
-                    "payment_source": {"paypal": {"experience_context": {
+                        "amount": {"currency_code": "USD", "value": "%.2f" % (total / 100)}}]
+                }
+                if mode == "sdk":
+                    # Leave the payment source unspecified so either guest card or wallet can approve.
+                    payload["application_context"] = {"brand_name": "The Digital Guide 101",
+                        "shipping_preference": "NO_SHIPPING", "user_action": "PAY_NOW"}
+                else:
+                    payload["payment_source"] = {"paypal": {"experience_context": {
                         "brand_name": "The Digital Guide 101", "shipping_preference": "NO_SHIPPING",
-                        "user_action": "PAY_NOW", "return_url": ret, "cancel_url": BASE_URL + "/cancel"}}}
-                }, ref + "-create")
+                        "user_action": "PAY_NOW", "landing_page": "BILLING",
+                        "return_url": ret, "cancel_url": BASE_URL + "/cancel"}}}
+                result = paypal_call("POST", "/v2/checkout/orders", payload, ref + "-create")
                 pid = result.get("id")
+                if not isinstance(pid, str) or not pid:
+                    return self.reply(502, '{"error":"PayPal did not return an order ID."}', "application/json")
                 with db() as c:
                     c.execute("UPDATE orders SET paypal_id=? WHERE ref=?", (pid, ref))
+                if mode == "sdk":
+                    return self.reply(200, json.dumps({"orderId": pid, "ref": ref, "key": key}), "application/json")
                 approve = next((x.get("href") for x in result.get("links", []) if x.get("rel") in ("approve", "payer-action")), "")
                 parsed = urllib.parse.urlsplit(approve)
                 if parsed.scheme != "https" or parsed.hostname not in ("www.paypal.com", "paypal.com"):
