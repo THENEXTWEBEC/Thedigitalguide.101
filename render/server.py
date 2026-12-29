@@ -39,7 +39,7 @@ MAX_UPLOAD = 100 * 1024 * 1024
 ALLOWED_EXTENSIONS = {".pdf", ".xlsx", ".xls", ".html", ".zip", ".csv", ".txt"}
 CATALOG = {
     "cocina": {"title": "Dinner Sorted!", "cents": 849, "enabled": True},
-    "frenchie": {"title": "The Happy Dog Kitchen", "cents": 849, "enabled": False},
+    "frenchie": {"title": "The Happy Dog Kitchen", "cents": 849, "enabled": True},
     "finance": {"title": "Girl Math Basic", "cents": 849, "enabled": True},
     "finance-diy": {"title": "Girl Math DIY", "cents": 1675, "enabled": True},
     "finance-pro": {"title": "Girl Math Pro", "cents": 4935, "enabled": False},
@@ -59,6 +59,9 @@ CATALOG = {
 REQUIRED_FILES = {
     "cocina": [
         "Dinner-Sorted-Cookbook.pdf"
+    ],
+    "frenchie": [
+        "The-Happy-Dog-Kitchen-Cookbook.pdf"
     ],
     "finance": [
         "Girl-Math-Budget-Planner-Guide.pdf",
