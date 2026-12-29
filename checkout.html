@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f5f0e5"><title>Checkout | The Digital Guide 101</title>
+<style>
+:root{--paper:#f5f0e5;--ink:#1e1c19;--line:#c8c0b1;--muted:#655e54;--white:#fffdf8}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.5 Arial,sans-serif}
+header{border-bottom:1px solid var(--ink);padding:18px max(5vw,20px);display:flex;align-items:center;justify-content:space-between;gap:18px}header a{color:inherit;text-decoration:none}.brand{font-family:"Arial Narrow",Impact,sans-serif;font-size:24px;line-height:1;font-weight:900;letter-spacing:-.7px}.brand span{border:1px solid;padding:0 3px;font-size:15px}.back{font-size:13px;font-weight:600}
+main{width:min(100% - 40px,1000px);margin:48px auto 70px}.heading{margin-bottom:26px}h1{font-family:"Arial Narrow",Impact,sans-serif;font-weight:900;font-size:clamp(42px,7vw,72px);letter-spacing:-1.6px;line-height:1;margin:0 0 9px}h2{font-size:19px;margin:0 0 18px}p{margin:0 0 12px}.muted,small{color:var(--muted)}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;align-items:start}.card{padding:26px;background:var(--white);border:1px solid var(--ink);min-width:0}.card.summary{background:#ede6d6}label{display:block;font-weight:700;margin-bottom:8px}input{width:100%;font:inherit;min-height:48px;border:1px solid var(--ink);padding:12px;background:white;border-radius:0}input:focus{outline:2px solid var(--ink);outline-offset:2px}small{display:block;font-size:12px;margin-top:7px}.payment{border-top:1px solid var(--line);margin-top:24px;padding-top:22px}paypal-button,paypal-basic-card-button,paypal-basic-card-container{display:block;width:100%;min-height:44px}paypal-button{--paypal-button-border-radius:4px}#card-wrap{margin-bottom:12px}#methods{display:grid;gap:12px}.loading{font-size:14px;color:var(--muted)}.message{border:1px solid #b48a49;background:#fff6e2;padding:12px;margin:14px 0;font-size:14px;overflow-wrap:anywhere}.message.error{border-color:#a52226;background:#fff0ed}.item{display:flex;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}.item span:last-child{white-space:nowrap;font-weight:700}.total{display:flex;align-items:center;justify-content:space-between;padding:18px 0 8px;font-weight:700}.total strong{font-size:28px;letter-spacing:-1px}.btn{display:block;cursor:pointer;border:1px solid var(--ink);background:var(--ink);color:var(--white);text-align:center;font:700 15px/1.5 Arial,sans-serif;text-decoration:none;width:100%;padding:12px}.btn:disabled{opacity:.5;cursor:wait}.btn.secondary{background:transparent;color:var(--ink)}#recovery{margin-top:10px}.footer-note{font-size:12px;margin:15px 0 0;color:var(--muted)}[hidden]{display:none!important}.disabled{pointer-events:none;opacity:.55}
+@media(max-width:700px){main{margin-top:30px;width:calc(100% - 32px)}.grid{grid-template-columns:1fr}.summary{grid-row:1}.card{padding:20px}.heading{margin-bottom:18px}header{padding:15px 16px}.brand{font-size:20px}}
+</style></head>
+<body>
+<header><a class="brand" href="./">THE DIGITAL GUIDE <span>101</span></a><a class="back" href="./#guias">Back to store</a></header>
+<main><div class="heading"><h1>Checkout.</h1><p class="muted">Your next guide is almost yours.</p></div>
+<div class="grid">
+<section class="card"><h2>Delivery details</h2>
+<form id="delivery"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required><small>We’ll send your private download links here. No store account is needed.</small></form>
+<div class="payment"><h2>Payment method</h2>
+<p class="loading" id="payment-status" role="status" aria-live="polite">Checking secure payment methods…</p>
+<div id="methods" hidden>
+<div id="card-wrap" hidden><paypal-basic-card-container><paypal-basic-card-button id="card-pay"></paypal-basic-card-button></paypal-basic-card-container><small>Pay by credit or debit card as a guest.</small></div>
+<div id="wallet-wrap" hidden><paypal-button id="wallet-pay" type="pay"></paypal-button><small>Pay using your PayPal account.</small></div>
+<button class="btn" id="redirect-pay" hidden>Continue with PayPal</button>
+</div>
+<div id="message" role="alert" class="message" hidden></div>
+<a id="recovery" class="btn secondary" hidden>Check payment status</a>
+<p class="footer-note">Payment details are handled securely by PayPal. Your files are released only after payment is verified.</p>
+</div></section>
+<aside class="card summary"><h2>Order summary</h2><div id="order-items" aria-live="polite"><p class="muted">Checking your cart…</p></div><div class="total"><span>Total</span><strong id="total">—</strong></div><small>USD · Digital downloads · No shipping</small></aside>
+</div></main>
+<script>
+'use strict';
+const API='https://digitalguide101-delivery-api.onrender.com';
+const CART='tdg101.editorial.cart.v1', PENDING='tdg101.checkout.pending.v1';
+const $=id=>document.getElementById(id), email=$('email'), form=$('delivery'), methods=$('methods');
+const status=$('payment-status'), message=$('message'), recovery=$('recovery');
+let ids=[...new Set((new URLSearchParams(location.search).get('items')||'').split(',').filter(Boolean))], total=0, active=null, confirmation=null, busy=false, captureStarted=false;
+const money=c=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100);
+function tell(text,error=false){message.textContent=text;message.classList.toggle('error',error);message.hidden=!text}
+function setBusy(value){busy=value;email.disabled=value;methods.classList.toggle('disabled',value);methods.setAttribute('aria-busy',String(value));for(const id of ['card-pay','wallet-pay','redirect-pay'])$(id).disabled=value}
+function savePending(state){try{sessionStorage.setItem(PENDING,JSON.stringify({ids,order:active,state}));}catch{}}
+function clearPending(){try{sessionStorage.removeItem(PENDING)}catch{}}
+function readPending(){try{const p=JSON.parse(sessionStorage.getItem(PENDING)||'null');return p&&JSON.stringify(p.ids)===JSON.stringify(ids)&&p.order?.orderId&&p.order?.ref&&p.order?.key?p:null}catch{return null}}
+function receipt(order){return API+'/return?'+new URLSearchParams({ref:order.ref,key:order.key,token:order.orderId})}
+function showRecovery(){if(!active)return;setBusy(true);methods.hidden=true;recovery.href=receipt(active);recovery.hidden=false;status.textContent='Check your payment before trying again.';tell('If you already approved payment, do not submit it again. Check the existing order using the button below.',true)}
+function completed(){if(!confirmation)return;try{const old=JSON.parse(localStorage.getItem(CART)||'[]');if(Array.isArray(old))localStorage.setItem(CART,JSON.stringify(old.filter(id=>!ids.includes(id))))}catch{}clearPending();location.assign(confirmation)}
+async function request(path,body){const r=await fetch(API+path,{cache:'no-store',credentials:'omit',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});if(!r.ok)throw Error('Could not verify the request. Please try again.');return r.json()}
+function payload(mode){return {mode,items:ids.map(id=>({id,quantity:1})),email:email.value.trim(),expectedTotalCents:total}}
+async function makeOrder(){const o=await request('/api/checkout',payload('sdk'));if(!o.orderId||!o.ref||!o.key)throw Error('Payment order could not be created.');active=o;savePending('created');return {orderId:o.orderId}}
+async function capture(data){if(!active||data.orderId!==active.orderId)throw Error('Payment order mismatch.');captureStarted=true;savePending('approving');status.textContent='Verifying your payment…';try{const result=await request('/api/checkout/capture',active);if(result.status!=='COMPLETED'||result.confirmationUrl!==receipt(active))throw Error('Payment verification incomplete.');confirmation=result.confirmationUrl;savePending('approved');status.textContent='Payment verified. Opening your downloads…';recovery.href=confirmation;recovery.textContent='Open your downloads';recovery.hidden=false;}catch(e){showRecovery();throw e}}
+function cancel(){if(captureStarted){showRecovery();return;}active=null;clearPending();setBusy(false);status.textContent='Choose a payment method.';tell('Payment cancelled. You can choose a method again.')}
+function fail(){if(confirmation){completed();return;}if(captureStarted||active){showRecovery();return;}setBusy(false);status.textContent='Choose a payment method.';tell('Could not open the payment form. Please try again.',true)}
+async function run(session,button){if(busy||!form.reportValidity())return;active=null;confirmation=null;captureStarted=false;recovery.hidden=true;tell('');setBusy(true);try{await session.start({presentationMode:'auto',targetElement:button},makeOrder());if(confirmation)completed();}catch(e){fail()}}
+async function loadSdk(){if(window.paypal?.createInstance)return;await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://www.paypal.com/web-sdk/v6/core';s.async=true;const timeout=setTimeout(()=>reject(Error('Payment SDK timeout')),15000);s.onload=()=>{clearTimeout(timeout);resolve()};s.onerror=()=>{clearTimeout(timeout);reject(Error('Payment SDK unavailable'))};document.head.append(s)})}
+$('redirect-pay').addEventListener('click',async()=>{if(busy||!form.reportValidity())return;setBusy(true);tell('');try{const o=await request('/api/checkout',payload('redirect'));const u=new URL(o.checkoutUrl);if(u.protocol!=='https:'||!['paypal.com','www.paypal.com'].includes(u.hostname))throw Error('Invalid PayPal URL');location.assign(u.href)}catch{setBusy(false);tell('Could not open PayPal. Please retry.',true)}});
+form.addEventListener('submit',e=>e.preventDefault());
+async function init(){
+ if(!ids.length||ids.length>15||ids.some(id=>!(/^[a-z0-9-]+$/.test(id)))){status.textContent='Your cart is empty or invalid. Return to the store to select a guide.';$('order-items').textContent='No guides selected.';return}
+ try{
+  const catalog=await request('/api/catalog');if(!catalog.ready||ids.some(id=>!catalog.products?.[id]?.available||!Number.isInteger(catalog.products[id].cents)))throw Error('A guide in your cart is unavailable. Return to the store.');
+  $('order-items').replaceChildren();for(const id of ids){const p=catalog.products[id],row=document.createElement('div'),name=document.createElement('span'),value=document.createElement('span');row.className='item';name.textContent=p.title||id;value.textContent=money(p.cents);row.append(name,value);$('order-items').append(row);total+=p.cents}$('total').textContent=money(total);
+ }catch{status.textContent='Your cart could not be verified. Return to the store or refresh this page.';$('order-items').textContent='Cart unavailable.';return}
+ const previous=readPending();
+ try{
+  const config=await request('/api/payment-config');if(!config.clientId||config.currency!=='USD')throw Error('Configuration unavailable');
+  await loadSdk();
+  const sdk=await window.paypal.createInstance({clientId:config.clientId,components:['paypal-payments','paypal-guest-payments'],pageType:'checkout'});
+  const wallet=await sdk.createPayPalOneTimePaymentSession({onApprove:async data=>{await capture(data);completed()},onCancel:cancel,onError:fail});
+  if(wallet.hasReturned()){
+    if(!previous){status.textContent='Could not restore your pending payment. Please contact support before retrying.';return}
+    active=previous.order;setBusy(true);await wallet.resume();if(confirmation)completed();return;
+  }
+  if(previous){active=previous.order;showRecovery();return}
+  const allowed=await sdk.findEligibleMethods({currencyCode:'USD'});
+  let card=false,walletReady=false;
+  if(allowed.isEligible('card')){
+    try{const guest=await sdk.createPayPalGuestOneTimePaymentSession({onApprove:capture,onComplete:()=>{if(confirmation)completed();else if(active)showRecovery()},onCancel:cancel,onError:fail,onWarn:()=>{status.textContent='Check the payment form to continue.'}});
+    $('card-pay').addEventListener('click',()=>run(guest,$('card-pay')));$('card-wrap').hidden=false;card=true}catch{}
+  }
+  if(allowed.isEligible('paypal')){$('wallet-pay').addEventListener('click',()=>run(wallet,$('wallet-pay')));$('wallet-wrap').hidden=false;walletReady=true}
+  if(!walletReady)$('redirect-pay').hidden=false;
+  methods.hidden=false;
+  status.textContent=card?'Choose a card or PayPal to pay securely.':'Guest card payment is not available for this checkout. You can pay with PayPal.';
+ }catch{
+  if(previous){active=previous.order;showRecovery();return}
+  $('redirect-pay').hidden=false;methods.hidden=false;status.textContent='The embedded payment form could not load. Continue with PayPal or refresh to try again.';
+ }
+}
+init();
+</script></body></html>
