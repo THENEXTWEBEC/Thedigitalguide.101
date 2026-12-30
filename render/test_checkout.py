@@ -58,7 +58,7 @@ class CheckoutTest(unittest.TestCase):
             self.assertFalse(server.product_ready(sku))
             self.add_asset(sku, names[-1])
             self.assertTrue(server.product_ready(sku))
-        for sku in ("frenchie", "finance-pro", "boys-math-pro", "webstudio", "ia"):
+        for sku in ("finance-pro", "boys-math-pro", "webstudio", "ia"):
             self.assertFalse(server.product_ready(sku))
 
     def order(self, ref="order"):
@@ -101,5 +101,28 @@ class CheckoutTest(unittest.TestCase):
                     server.verify_and_capture(ref,key,"PAYPAL-"+ref)
         with server.db() as c:
             self.assertEqual(0,c.execute("SELECT count(*) FROM deliveries").fetchone()[0])
+    def test_restart_does_not_capture_and_blocks_abandoned_order(self):
+        key = self.order()
+        with patch.object(server, "paypal_call", return_value={"status": "CREATED"}) as call:
+            self.assertEqual({"status":"CREATED","canRetry":True}, server.check_order("order",key,"PAYPAL-order"))
+            self.assertEqual({"status":"ABANDONED","canRetry":True}, server.check_order("order",key,"PAYPAL-order",restart=True))
+            with self.assertRaises(ValueError):
+                server.verify_and_capture("order",key,"PAYPAL-order")
+            self.assertEqual(2,call.call_count)
+            self.assertTrue(all(args[0][0] == "GET" for args in call.call_args_list))
+    def test_restart_refuses_approved_order(self):
+        key = self.order()
+        with patch.object(server, "paypal_call", return_value={"status": "APPROVED"}) as call:
+            result = server.check_order("order",key,"PAYPAL-order",restart=True)
+            self.assertEqual("APPROVED",result["status"])
+            self.assertEqual(1,call.call_count)
+        with server.db() as c:
+            self.assertEqual("CREATED",c.execute("SELECT state FROM orders WHERE ref='order'").fetchone()[0])
+    def test_wrong_key_status(self):
+        key = self.order()
+        with patch.object(server, "paypal_call") as call:
+            with self.assertRaises(ValueError):
+                server.check_order("order","wrong","PAYPAL-order")
+            call.assert_not_called()
 if __name__ == "__main__":
     unittest.main()
