@@ -98,6 +98,11 @@ REQUIRED_FILES = {
     ]
 }
 MAIL_LOCK = threading.Lock()
+MAIL_WAKE = threading.Event()
+TOKEN_LOCK = threading.Lock()
+TOKEN_CACHE = (None, 0)
+ORDER_LOCKS = [threading.RLock() for _ in range(64)]
+STORE = 'https://thedigitalguide101.com'
 
 def db():
     c = sqlite3.connect(DB, timeout=20)
@@ -173,14 +178,20 @@ def checkout_ready():
                 and os.getenv("CHECKOUT_LIVE", "").lower() == "true")
 
 def paypal_token():
-    cid, secret = os.getenv("PAYPAL_CLIENT_ID", ""), os.getenv("PAYPAL_CLIENT_SECRET", "")
-    if not cid or not secret:
-        raise RuntimeError("PayPal live credentials are not configured")
-    auth = base64.b64encode((cid + ":" + secret).encode()).decode()
-    req = urllib.request.Request(PAYPAL_API + "/v1/oauth2/token", data=b"grant_type=client_credentials",
-        headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r)["access_token"]
+    global TOKEN_CACHE
+    with TOKEN_LOCK:
+        if TOKEN_CACHE[0] and time.monotonic() < TOKEN_CACHE[1]:
+            return TOKEN_CACHE[0]
+        cid, secret = os.getenv("PAYPAL_CLIENT_ID", ""), os.getenv("PAYPAL_CLIENT_SECRET", "")
+        if not cid or not secret:
+            raise RuntimeError("PayPal live credentials are not configured")
+        auth = base64.b64encode((cid + ":" + secret).encode()).decode()
+        req = urllib.request.Request(PAYPAL_API + "/v1/oauth2/token", data=b"grant_type=client_credentials",
+            headers={"Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            result = json.load(r)
+        TOKEN_CACHE = (result["access_token"], time.monotonic() + max(0, int(result.get("expires_in", 0)) - 60))
+        return TOKEN_CACHE[0]
 
 def paypal_call(method, path, payload=None, request_id=None):
     token = paypal_token()
@@ -200,13 +211,50 @@ def delivery_token(ref, sku):
     raw = hmac.new(secret.encode(), (ref + ":" + sku).encode(), hashlib.sha256).digest()
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
-def verify_and_capture(ref, secret, paypal_id):
+def order_lock(ref):
+    return ORDER_LOCKS[hash(ref) % len(ORDER_LOCKS)]
+
+def authenticated_order(ref, secret, paypal_id):
     with db() as c:
         row = c.execute("SELECT * FROM orders WHERE ref=?", (ref,)).fetchone()
     if not row or not secrets.compare_digest(row["secret_hash"], hashlib.sha256(secret.encode()).hexdigest()):
         raise ValueError("order not found")
     if row["paypal_id"] != paypal_id:
         raise ValueError("PayPal order mismatch")
+    return row
+
+def confirmation_url(ref, key, pid):
+    return BASE_URL + "/return?" + urllib.parse.urlencode({"ref": ref, "key": key, "token": pid})
+
+def check_order(ref, key, pid, restart=False):
+    # Read-only verification unless the buyer explicitly restarts an unpaid order.
+    # Capture and restart share a per-order lock; an abandoned order cannot be captured later.
+    with order_lock(ref):
+        row = authenticated_order(ref, key, pid)
+        if row["state"] == "PAID":
+            return {"status": "COMPLETED", "confirmationUrl": confirmation_url(ref, key, pid)}
+        if row["state"] == "ABANDONED":
+            return {"status": "ABANDONED", "canRetry": True}
+        current = paypal_call("GET", "/v2/checkout/orders/" + urllib.parse.quote(pid, safe=""))
+        status = current.get("status", "UNKNOWN")
+        if status in ("CREATED", "SAVED", "PAYER_ACTION_REQUIRED", "VOIDED"):
+            if restart:
+                with db() as c:
+                    c.execute("UPDATE orders SET state='ABANDONED' WHERE ref=? AND state='CREATED'", (ref,))
+                return {"status": "ABANDONED", "canRetry": True}
+            return {"status": status, "canRetry": True}
+        if status in ("APPROVED", "COMPLETED"):
+            return {"status": "APPROVED", "confirmationUrl": confirmation_url(ref, key, pid)}
+        return {"status": "UNKNOWN", "canRetry": False}
+
+def verify_and_capture(ref, secret, paypal_id):
+    with order_lock(ref):
+        return _verify_and_capture(ref, secret, paypal_id)
+
+def _verify_and_capture(ref, secret, paypal_id):
+    row = authenticated_order(ref, secret, paypal_id)
+    if row["state"] == "ABANDONED":
+        raise ValueError("order abandoned")
     if row["state"] != "PAID":
         current = paypal_call("GET", "/v2/checkout/orders/" + urllib.parse.quote(paypal_id, safe=""))
         if current.get("status") == "APPROVED":
@@ -242,6 +290,7 @@ def verify_and_capture(ref, secret, paypal_id):
                 raise ValueError("capture mismatch")
     with db() as c:
         paid = c.execute("SELECT skus FROM orders WHERE ref=? AND state='PAID'", (ref,)).fetchone()
+    MAIL_WAKE.set()
     return [(sku, delivery_token(ref, sku)) for sku in json.loads(paid["skus"])]
 
 def smtp_ready():
@@ -296,7 +345,8 @@ def mail_retry_loop():
                         pass
         except Exception:
             pass
-        time.sleep(120)
+        MAIL_WAKE.wait(120)
+        MAIL_WAKE.clear()
 
 def esc(x):
     return html.escape(str(x), quote=True)
@@ -378,17 +428,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.page("Checkout cancelled", "<p>No files were unlocked. You can return to the guide store.</p>")
             if u.path == "/return":
                 ref, key, pid = q.get("ref", [""])[0], q.get("key", [""])[0], q.get("token", [""])[0]
-                links = verify_and_capture(ref, key, pid)
-                with db() as c:
-                    row = c.execute("SELECT email FROM orders WHERE ref=?", (ref,)).fetchone()
-                email_sent = False
                 try:
-                    email_sent = send_email(ref, row["email"], links)
-                except Exception:
-                    email_sent = False
-                items = "".join("<li><a href='/download/" + esc(t) + "'>" + esc(CATALOG[sku]["title"]) + " download</a></li>" for sku, t in links)
-                note = "<p>A receipt and download links were emailed to your address.</p>" if email_sent else "<p>Your payment is verified. Download now; email delivery will follow once the store email is configured.</p>"
-                return self.page("Payment confirmed", note + "<ul>" + items + "</ul>")
+                    links = verify_and_capture(ref, key, pid)
+                except ValueError as exc:
+                    if str(exc) in ("payment not completed", "order abandoned"):
+                        row = authenticated_order(ref, key, pid)
+                        back = STORE + "/checkout.html?" + urllib.parse.urlencode({"items": ",".join(json.loads(row["skus"]))})
+                        return self.page("Payment not completed", "<p>No download has been unlocked. Return to checkout to check the order or try again.</p><p><a href='" + esc(back) + "'>Return to checkout</a></p>", 409)
+                    raise
+                with db() as c:
+                    sent = c.execute("SELECT sent_at FROM mail_state WHERE ref=?", (ref,)).fetchone()
+                items = "".join("<li><a href='/download/" + esc(t) + "'>" + esc(CATALOG[sku]["title"]) + " &mdash; Download</a></li>" for sku, t in links)
+                note = "<p>We also emailed your receipt and private download links.</p>" if sent and sent["sent_at"] else "<p>Your files are ready below. Your receipt and private download links are being emailed separately.</p>"
+                return self.page("Payment confirmed", note + "<ul>" + items + "</ul><p>Download links are valid for 7 days.</p><p><a href='" + STORE + "/'>Back to store</a></p>")
             if u.path.startswith("/download/"):
                 token = u.path.rsplit("/", 1)[-1]
                 digest = hashlib.sha256(token.encode()).hexdigest()
@@ -505,7 +557,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             u = urllib.parse.urlsplit(self.path)
-            if u.path == "/api/checkout/capture":
+            if u.path in ("/api/checkout/status", "/api/checkout/restart", "/api/checkout/capture"):
                 if self.headers.get("Origin", "").rstrip("/") not in SITE_ORIGINS:
                     return self.reply(403, '{"error":"origin not allowed"}', "application/json")
                 n = int(self.headers.get("Content-Length", "0"))
@@ -515,8 +567,11 @@ class Handler(BaseHTTPRequestHandler):
                 ref, key, pid = (data.get(k, "") for k in ("ref", "key", "orderId"))
                 if not all(isinstance(x, str) and 0 < len(x) <= 128 for x in (ref, key, pid)):
                     return self.reply(400, '{"error":"invalid order"}', "application/json")
+                if u.path != "/api/checkout/capture":
+                    result = check_order(ref, key, pid, restart=u.path.endswith("/restart"))
+                    return self.reply(200, json.dumps(result), "application/json")
                 verify_and_capture(ref, key, pid)
-                return self.reply(200, json.dumps({"status": "COMPLETED", "confirmationUrl": BASE_URL + "/return?" + urllib.parse.urlencode({"ref": ref, "key": key, "token": pid})}), "application/json")
+                return self.reply(200, json.dumps({"status": "COMPLETED", "confirmationUrl": confirmation_url(ref, key, pid)}), "application/json")
             if u.path == "/api/checkout":
                 if not checkout_ready():
                     return self.reply(503, '{"error":"Checkout is not available yet."}', "application/json")
@@ -543,7 +598,7 @@ class Handler(BaseHTTPRequestHandler):
                 mode = data.get("mode", "redirect")
                 if mode not in ("redirect", "sdk"):
                     return self.reply(400, '{"error":"Invalid checkout method."}', "application/json")
-                if mode == "sdk" and data.get("expectedTotalCents") != total:
+                if (mode == "sdk" or "expectedTotalCents" in data) and data.get("expectedTotalCents") != total:
                     return self.reply(409, '{"error":"Prices changed. Reload checkout."}', "application/json")
                 ref, key = uuid.uuid4().hex, secrets.token_urlsafe(32)
                 with db() as c:
@@ -563,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
                     payload["payment_source"] = {"paypal": {"experience_context": {
                         "brand_name": "The Digital Guide 101", "shipping_preference": "NO_SHIPPING",
                         "user_action": "PAY_NOW", "landing_page": "BILLING",
-                        "return_url": ret, "cancel_url": BASE_URL + "/cancel"}}}
+                        "return_url": ret, "cancel_url": STORE + "/checkout.html?" + urllib.parse.urlencode({"items": ",".join(skus), "cancelled": "1"})}}}
                 result = paypal_call("POST", "/v2/checkout/orders", payload, ref + "-create")
                 pid = result.get("id")
                 if not isinstance(pid, str) or not pid:
@@ -576,7 +631,7 @@ class Handler(BaseHTTPRequestHandler):
                 parsed = urllib.parse.urlsplit(approve)
                 if parsed.scheme != "https" or parsed.hostname not in ("www.paypal.com", "paypal.com"):
                     return self.reply(502, '{"error":"PayPal did not return a valid checkout link."}', "application/json")
-                return self.reply(200, json.dumps({"checkoutUrl": approve}), "application/json")
+                return self.reply(200, json.dumps({"checkoutUrl": approve, "orderId": pid, "ref": ref, "key": key}), "application/json")
             if u.path == "/admin/upload":
                 if not self.authorized_admin():
                     return self.reply(401, "Unauthorized", "text/plain")
