@@ -15,7 +15,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:18px;pa
 main{max-width:1100px;width:calc(100% - 56px);margin:40px auto 55px}.topline{display:flex;justify-content:space-between;align-items:end;margin-bottom:20px;gap:14px}
 h1{font-family:"Arial Narrow",Impact,sans-serif;font-size:clamp(43px,6.2vw,67px);font-weight:900;letter-spacing:-1.7px;line-height:1;margin:0}h2{font-size:19px;line-height:1.2;margin:0 0 17px;letter-spacing:-.35px}p{margin:0}.secure{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--muted);white-space:nowrap}svg{flex:none}.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.95fr);align-items:start;gap:24px}.panel{min-width:0;padding:28px;background:var(--white);border:1px solid var(--ink)}.summary{background:#ebe4d5;position:sticky;top:20px}.muted{color:var(--muted)}
 label{display:block;font-size:13px;font-weight:700;margin-bottom:7px}input{width:100%;min-height:52px;padding:14px;border:1px solid #80796e;background:#fff;border-radius:3px;color:var(--ink);font-size:16px}input:focus{outline:2px solid var(--ink);outline-offset:2px}input:read-only{background:#f8f5ef}.help{font-size:12px;color:var(--muted);margin-top:8px}.pay-section{border-top:1px solid var(--line);margin-top:25px;padding-top:23px}.pay-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.pay-heading h2{margin-bottom:8px}.amount-note{font-size:13px;font-weight:bold;white-space:nowrap}.status{font-size:13px;color:var(--muted);margin:3px 0 15px}.methods{display:grid;gap:11px}.method{min-width:0}.method-caption{font-size:12px;color:var(--muted);margin-top:6px;text-align:center}.or{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin:3px 0}.or:before,.or:after{content:"";height:1px;background:var(--line);flex:1}
-paypal-button,paypal-basic-card-button,paypal-basic-card-container{display:block;min-height:48px;width:100%}paypal-button{--paypal-button-border-radius:4px}.disabled #fallback-pay,.disabled #redirect-pay{opacity:.65}.fallback{border:0;background:transparent;padding:10px 5px;text-align:center;color:var(--muted);text-decoration:underline;font-size:12px}.primary{display:block;width:100%;background:var(--ink);border:1px solid var(--ink);color:white;text-decoration:none;font-weight:700;text-align:center;padding:13px 14px;border-radius:3px;min-height:48px}.primary:hover:not(:disabled){background:#39352e}.secondary{background:transparent;color:var(--ink)}.secondary:hover:not(:disabled){background:var(--accent)}.notice{background:#f6f2e9;border:1px solid var(--line);padding:14px;margin:13px 0 0;font-size:13px;overflow-wrap:anywhere}.notice.error{border-color:#c89a8f;background:#fff2eb;color:var(--red)}.recovery{display:grid;gap:9px;margin-top:14px}.terms{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:18px 0 0;line-height:1.5}
+apple-pay-button{display:block;width:100%;--apple-pay-button-width:100%;--apple-pay-button-height:48px;--apple-pay-button-border-radius:4px;--apple-pay-button-padding:0px;--apple-pay-button-box-sizing:border-box}apple-pay-button[aria-disabled="true"]{pointer-events:none;opacity:.6}paypal-button,paypal-basic-card-button,paypal-basic-card-container{display:block;min-height:48px;width:100%}paypal-button{--paypal-button-border-radius:4px}.disabled #fallback-pay,.disabled #redirect-pay{opacity:.65}.fallback{border:0;background:transparent;padding:10px 5px;text-align:center;color:var(--muted);text-decoration:underline;font-size:12px}.primary{display:block;width:100%;background:var(--ink);border:1px solid var(--ink);color:white;text-decoration:none;font-weight:700;text-align:center;padding:13px 14px;border-radius:3px;min-height:48px}.primary:hover:not(:disabled){background:#39352e}.secondary{background:transparent;color:var(--ink)}.secondary:hover:not(:disabled){background:var(--accent)}.notice{background:#f6f2e9;border:1px solid var(--line);padding:14px;margin:13px 0 0;font-size:13px;overflow-wrap:anywhere}.notice.error{border-color:#c89a8f;background:#fff2eb;color:var(--red)}.recovery{display:grid;gap:9px;margin-top:14px}.terms{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted);margin:18px 0 0;line-height:1.5}
 .order-item{display:grid;grid-template-columns:56px 1fr auto;gap:13px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.order-item:first-child{padding-top:0}.cover{width:56px;height:70px;object-fit:cover;object-position:center;border:1px solid rgba(0,0,0,.13);background:#ddd2be}.item-name{font-size:14px;font-weight:700;line-height:1.3}.item-type{font-size:12px;color:var(--muted);margin-top:4px}.item-price{font-size:14px;font-weight:700;white-space:nowrap}.total{display:flex;justify-content:space-between;align-items:center;padding-top:20px;font-weight:700}.total strong{font-size:32px;letter-spacing:-1.5px;line-height:1}.total span{font-size:16px}.tax-note{font-size:12px;color:var(--muted);margin-top:6px}.summary-footer{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.45;border-top:1px solid var(--line);margin-top:21px;padding-top:16px;color:#4d493f}.summary-footer span{font-weight:bold}.support{text-align:center;margin:24px auto 0;color:var(--muted);font-size:12px}.support a{text-underline-offset:3px}
 .skeleton{height:70px;background:linear-gradient(100deg,#ded6c7 20%,#f2eadc 45%,#ded6c7 70%);background-size:200% 100%;animation:shine 1.4s ease-in-out infinite}@keyframes shine{to{background-position:-200% 0}}@media(prefers-reduced-motion:reduce){.skeleton{animation:none}}@media(max-width:760px){header{padding:17px 16px}.brand{font-size:20px}.brand span{font-size:13px}.back{font-size:12px}main{width:calc(100% - 32px);margin:26px auto 35px}.grid{grid-template-columns:1fr;gap:15px}.summary{position:static;grid-row:1;padding:18px}.panel:not(.summary){padding:20px}.topline{margin-bottom:16px}.secure{font-size:11px}.summary h2{margin-bottom:12px;font-size:16px}.order-item{grid-template-columns:42px 1fr auto;gap:10px;padding:8px 0}.cover{width:42px;height:53px}.total{padding-top:12px}.total strong{font-size:26px}.summary-footer{display:none}.tax-note{margin-top:4px}.pay-section{margin-top:22px;padding-top:20px}.support{margin-top:18px}}
 </style>
@@ -32,6 +32,8 @@ paypal-button,paypal-basic-card-button,paypal-basic-card-container{display:block
     <div class="pay-heading"><h2>Payment</h2><span class="amount-note" id="payment-total"></span></div>
     <p class="status" id="payment-status" role="status" aria-live="polite">Checking availability…</p>
     <div class="methods" id="methods" hidden>
+      <div id="apple-wrap" class="method" hidden><apple-pay-button id="apple-pay" buttonstyle="black" type="buy" locale="en-US" aria-label="Buy with Apple Pay"></apple-pay-button><p class="method-caption">Express checkout with your Apple Wallet.</p></div>
+      <div class="or" id="apple-separator" hidden>or</div>
       <div id="card-wrap" class="method" hidden><paypal-basic-card-container><paypal-basic-card-button id="card-pay"></paypal-basic-card-button></paypal-basic-card-container><p class="method-caption">Pay with a credit or debit card without a PayPal account.</p></div>
       <div class="or" id="separator" hidden>or</div>
       <div id="wallet-wrap" class="method" hidden><paypal-button id="wallet-pay" type="pay"></paypal-button></div>
@@ -63,10 +65,10 @@ const COVERS={cocina:'dinner-sorted-cover-web.jpg',frenchie:'happy-dog-kitchen-c
 const $=id=>document.getElementById(id),email=$('email'),form=$('delivery'),methods=$('methods'),status=$('payment-status'),message=$('message'),recovery=$('recovery');
 const params=new URLSearchParams(location.search);
 const ids=[...new Set((params.get('items')||'').split(',').filter(Boolean))];
-let total=0,active=null,confirmation=null,busy=false,catalogReady=false,sdkFinished=false,cardReady=false,walletReady=false,capturePromise=null;
+let total=0,active=null,confirmation=null,busy=false,catalogReady=false,sdkFinished=false,cardReady=false,walletReady=false,appleReady=false,capturePromise=null,appleSdk=null,appleOptions=null;
 const money=c=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(c/100);
 function tell(text,error=false){message.textContent=text;message.classList.toggle('error',error);message.hidden=!text}
-function setBusy(value){busy=value;email.readOnly=value;methods.classList.toggle('disabled',value);for(const id of ['redirect-pay','fallback-pay','check-order','restart-order'])$(id).disabled=value}
+function setBusy(value){busy=value;email.readOnly=value;methods.classList.toggle('disabled',value);$('apple-pay').setAttribute('aria-disabled',String(value));for(const id of ['redirect-pay','fallback-pay','check-order','restart-order'])$(id).disabled=value}
 function savePending(state){if(!active)return;try{sessionStorage.setItem(PENDING,JSON.stringify({ids,order:{orderId:active.orderId,ref:active.ref,key:active.key},state}));}catch{}}
 function clearPending(){try{sessionStorage.removeItem(PENDING)}catch{}}
 function readPending(){try{const p=JSON.parse(sessionStorage.getItem(PENDING)||'null');return p&&Array.isArray(p.ids)&&JSON.stringify([...p.ids].sort())===JSON.stringify([...ids].sort())&&validOrder(p.order)?p:null}catch{return null}}
@@ -80,9 +82,11 @@ async function request(path,body,ms=35000){const ctrl=new AbortController(),time
 function payload(mode){return {mode,items:ids.map(id=>({id,quantity:1})),email:email.value.trim(),expectedTotalCents:total}}
 function resetRecovery(){recovery.hidden=true;$('restart-order').hidden=true;$('receipt-link').hidden=true;$('check-order').hidden=false}
 function ready(){resetRecovery();setBusy(false);methods.hidden=!catalogReady;email.readOnly=false;if(!catalogReady)return;
+ $('apple-wrap').hidden=!appleReady;$('apple-separator').hidden=!appleReady;
+ $('email-help').textContent=appleReady?'Enter a delivery email for card or PayPal, or share it from Apple Pay.':'Your receipt and private download links will arrive here. No store account needed.';
  $('card-wrap').hidden=!cardReady;$('wallet-wrap').hidden=!walletReady;$('separator').hidden=!(cardReady&&walletReady);
  $('redirect-pay').hidden=cardReady||walletReady;$('fallback-pay').hidden=!(cardReady||walletReady);
- status.textContent=cardReady?'Choose your preferred payment method.':walletReady?'Pay with PayPal. Card checkout can also be offered by PayPal when eligible.':sdkFinished?'Continue to PayPal’s secure checkout. Card payment is available there when eligible.':'Secure checkout is ready. Additional payment options are loading…';
+ status.textContent=appleReady?'Pay instantly with Apple Pay or choose another payment method.':cardReady?'Choose your preferred payment method.':walletReady?'Pay with PayPal. Card checkout can also be offered by PayPal when eligible.':sdkFinished?'Continue to PayPal’s secure checkout. Card payment is available there when eligible.':'Secure checkout is ready. Additional payment options are loading…';
 }
 function recoveryView(text,err=false){methods.hidden=true;recovery.hidden=false;email.readOnly=true;status.textContent='Existing payment';tell(text,err)}
 async function checkOrder(restart=false){if(!active||busy)return;setBusy(true);recoveryView(restart?'Checking that the previous payment is unpaid…':'Checking the status of your previous payment…');$('receipt-link').hidden=true;$('restart-order').hidden=true;try{
@@ -107,6 +111,82 @@ function validateEmail(){if(!form.reportValidity()){email.focus();return false}s
 async function run(session,button){if(busy||!catalogReady||!validateEmail())return;active=null;confirmation=null;capturePromise=null;resetRecovery();tell('');setBusy(true);status.textContent='Opening secure payment…';try{await session.start({presentationMode:'auto',targetElement:button},makeOrder());if(confirmation)complete();}catch{fail()}}
 function limit(p,ms){let t;return Promise.race([p,new Promise((_,reject)=>{t=setTimeout(()=>reject(Error('Payment SDK timeout')),ms)})]).finally(()=>clearTimeout(t))}
 async function loadSdk(){if(window.paypal?.createInstance)return;await limit(new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://www.paypal.com/web-sdk/v6/core';s.async=true;s.onload=resolve;s.onerror=reject;document.head.append(s)}),12000)}
+async function setupApplePay(config){
+ // Isolate Apple Pay from the standard payment SDK: an unavailable wallet must not
+ // delay or interfere with card or PayPal payments.
+ if(!config.applePayEnabled||location.hostname!=='thedigitalguide101.com')return;
+ try{
+  await limit(new Promise((resolve,reject)=>{
+   if(window.ApplePaySession&&customElements.get('apple-pay-button'))return resolve();
+   const script=document.createElement('script');
+   script.src='https://applepay.cdn-apple.com/jsapi/v1/apple-pay-sdk.js';
+   script.async=true;script.onload=resolve;script.onerror=reject;document.head.append(script);
+  }),10000);
+  const AP=window.ApplePaySession;
+  if(!AP||!AP.supportsVersion(4)||!AP.canMakePayments())return;
+  const sdk=await limit(window.paypal.createInstance({clientId:config.clientId,components:['applepay-payments'],pageType:'checkout'}),10000);
+  const eligible=await limit(sdk.findEligibleMethods({currencyCode:'USD'}),10000);
+  if(!eligible.isEligible('applepay'))return;
+  const wallet=await limit(sdk.createApplePayOneTimePaymentSession(),10000);
+  const options=await limit(wallet.config(),10000);
+  let details={};try{details=eligible.getDetails('applepay')||{}}catch{}
+  const country=String(options.countryCode||details.countryCode||config.applePayMerchantCountry||'').toUpperCase();
+  if(options.isEligible===false||!/^[A-Z]{2}$/.test(country)||!Array.isArray(options.merchantCapabilities)||!options.merchantCapabilities.length||!Array.isArray(options.supportedNetworks)||!options.supportedNetworks.length)return;
+  await limit(customElements.whenDefined('apple-pay-button'),6000);
+  appleSdk=wallet;appleOptions={countryCode:country,merchantCapabilities:options.merchantCapabilities,supportedNetworks:options.supportedNetworks};appleReady=true;
+  if(!active&&!busy&&catalogReady&&!confirmation&&status.textContent!=='A PayPal return could not be restored.')ready();
+ }catch{/* Never hide or delay the other checkout methods. */}
+}
+function applePayment(){
+ if(!appleReady||!appleSdk||busy||!catalogReady||!Number.isInteger(total)||total<=0)return;
+ const entered=email.value.trim();
+ if(entered&&!validateEmail())return;
+ const AP=window.ApplePaySession;
+ const paymentRequest={
+  ...appleOptions,currencyCode:'USD',
+  requiredBillingContactFields:['name','postalAddress'],
+  requiredShippingContactFields:entered?[]:['email'],
+  total:{label:'The Digital Guide 101',amount:(total/100).toFixed(2),type:'final'}
+ };
+ let sheet,authorizing=false,finished=false,validationFailed=false;
+ const payError=msg=>{if(finished)return;finished=true;ready();tell(msg,true)};
+ try{
+  // The native sheet must begin synchronously inside the buyer's click handler.
+  sheet=new AP(4,paymentRequest);
+  active=null;confirmation=null;capturePromise=null;resetRecovery();tell('');setBusy(true);
+  status.textContent='Opening Apple Pay…';
+  sheet.onvalidatemerchant=async event=>{
+   try{const result=await appleSdk.validateMerchant({validationUrl:event.validationURL});if(!finished)sheet.completeMerchantValidation(result.merchantSession)}
+   catch{validationFailed=true;appleReady=false;try{sheet.abort()}catch{}payError('Apple Pay is temporarily unavailable. Please choose another payment method.')}
+  };
+  sheet.onpaymentmethodselected=()=>sheet.completePaymentMethodSelection({newTotal:paymentRequest.total});
+  sheet.onshippingcontactselected=()=>sheet.completeShippingContactSelection({newTotal:paymentRequest.total,newShippingMethods:[]});
+  sheet.onpaymentauthorized=async event=>{
+   if(authorizing||finished)return;authorizing=true;status.textContent='Verifying your Apple Pay payment…';
+   try{
+    const deliveryEmail=entered||event.payment?.shippingContact?.emailAddress||event.payment?.billingContact?.emailAddress||'';
+    email.value=deliveryEmail.trim();
+    if(!email.value||!email.checkValidity())throw Error('Delivery email required');
+    saveEmail();
+    const order=await makeOrder();savePending('approving');
+    await appleSdk.confirmOrder({orderId:order.orderId,token:event.payment.token,billingContact:event.payment.billingContact,shippingContact:event.payment.shippingContact});
+    await capture(order);finished=true;
+    try{sheet.completePayment({status:AP.STATUS_SUCCESS})}catch{}
+   }catch{
+    finished=true;try{sheet.completePayment({status:AP.STATUS_FAILURE})}catch{}
+    if(active){if(!capturePromise)showRecovery('Checking whether your Apple Pay order was approved…')}
+    else{ready();tell('Apple Pay could not complete the purchase. Check your delivery email and try again.',true)}
+   }
+  };
+  sheet.oncancel=()=>{
+   if(finished||authorizing)return;
+   if(validationFailed){payError('Apple Pay is temporarily unavailable. Please choose another payment method.');return}
+   finished=true;ready();tell('Apple Pay cancelled. You can choose a payment method again.');
+  };
+  sheet.begin();
+ }catch{try{sheet?.abort()}catch{}payError('Apple Pay could not open. Please use another payment method or try again.')}
+}
+$('apple-pay').addEventListener('click',applePayment);
 async function redirectPay(){if(busy||!catalogReady||!validateEmail())return;setBusy(true);tell('');status.textContent='Opening secure checkout…';try{const o=await request('/api/checkout',payload('redirect'));const u=new URL(o.checkoutUrl);if(u.protocol!=='https:'||!['paypal.com','www.paypal.com'].includes(u.hostname)||!validOrder(o))throw Error('Invalid checkout');active=o;savePending('created');location.assign(u.href)}catch{if(active){showRecovery();return}ready();tell('Could not open secure checkout. Please retry.',true)}}
 $('redirect-pay').addEventListener('click',redirectPay);$('fallback-pay').addEventListener('click',redirectPay);
 $('check-order').addEventListener('click',()=>checkOrder());$('restart-order').addEventListener('click',()=>checkOrder(true));
@@ -129,6 +209,7 @@ async function setupSdk(configPromise,previous){try{
   $('card-pay').addEventListener('click',()=>run(guest,$('card-pay')));cardReady=true
  }catch{}
  if(allowed.isEligible('paypal')){$('wallet-pay').addEventListener('click',()=>run(wallet,$('wallet-pay')));walletReady=true}
+ setupApplePay(config);
  }catch{}finally{sdkFinished=true;if(!active&&!busy&&catalogReady&&!confirmation&&!(!previous&&status.textContent==='A PayPal return could not be restored.'))ready()}
 }
 async function init(){
