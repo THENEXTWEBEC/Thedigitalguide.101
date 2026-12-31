@@ -421,7 +421,13 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/payment-config":
                 if not checkout_ready():
                     return self.reply(503, '{"error":"Checkout unavailable."}', "application/json")
-                return self.reply(200, json.dumps({"clientId": os.getenv("PAYPAL_CLIENT_ID"), "currency": "USD"}), "application/json")
+                # Wallet remains disabled until the merchant and production domain are verified.
+                apple_country = os.getenv("APPLE_PAY_MERCHANT_COUNTRY", "").strip().upper()
+                return self.reply(200, json.dumps({
+                    "clientId": os.getenv("PAYPAL_CLIENT_ID"), "currency": "USD",
+                    "applePayEnabled": os.getenv("APPLE_PAY_LIVE", "").lower() == "true",
+                    "applePayMerchantCountry": apple_country if len(apple_country) == 2 and apple_country.isascii() and apple_country.isalpha() else ""
+                }), "application/json")
             if u.path == "/":
                 return self.page("Private delivery service", "<p>The checkout and delivery API is online.</p>")
             if u.path == "/cancel":
